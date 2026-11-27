@@ -75,6 +75,29 @@ input {
   text-align: center;
 }
 
+.not-found-page {
+  margin: 80px auto 0;
+  text-align: center;
+}
+
+.page-loading {
+  display: flex;
+  min-height: 220px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--text-h);
+}
+
+.page-spinner {
+  width: 22px;
+  height: 22px;
+  border: 3px solid rgba(124, 58, 237, 0.2);
+  border-top-color: #7c3aed;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
 .primary-link,
 .back-button {
   display: inline-flex;

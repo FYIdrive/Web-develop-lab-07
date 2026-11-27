@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import MovieCard from '../Components/MovieCard';
 
 const API_KEY = 'd6b40981';
@@ -17,7 +18,8 @@ function readHistory() {
 }
 
 function SearchPage() {
-  const [query, setQuery] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = searchParams.get('q') || '';
   const [history, setHistory] = useState(readHistory);
   const [yearFrom, setYearFrom] = useState('');
   const [yearTo, setYearTo] = useState('');
@@ -25,13 +27,16 @@ function SearchPage() {
   const [page, setPage] = useState(1);
   const [totalResults, setTotalResults] = useState(0);
   const [status, setStatus] = useState('idle');
+  const [resultsQuery, setResultsQuery] = useState(query.trim());
   const [error, setError] = useState(null);
   const [detailsById, setDetailsById] = useState({});
   const [loadingIds, setLoadingIds] = useState(new Set());
 
   const searchControllerRef = useRef(null);
+  const searchDebounceRef = useRef(null);
   const detailsCacheRef = useRef({});
   const detailsLoadingRef = useRef(new Set());
+  const displayStatus = resultsQuery === query.trim() ? status : 'idle';
 
   useEffect(() => {
     try {
@@ -40,6 +45,10 @@ function SearchPage() {
       console.error('Failed to save search history:', err);
     }
   }, [history]);
+
+  useEffect(() => {
+    if (searchControllerRef.current) searchControllerRef.current.abort();
+  }, [query]);
 
   async function fetchDetails(imdbID) {
     if (
@@ -81,6 +90,7 @@ function SearchPage() {
     }
 
     if (!trimmedQuery) {
+      setResultsQuery(trimmedQuery);
       setMovies([]);
       setTotalResults(0);
       setStatus('idle');
@@ -90,6 +100,7 @@ function SearchPage() {
 
     const controller = new AbortController();
     searchControllerRef.current = controller;
+    setResultsQuery(trimmedQuery);
     setStatus('loading');
     setError(null);
 
@@ -137,8 +148,17 @@ function SearchPage() {
       return undefined;
     }
 
-    const timeoutId = setTimeout(() => fetchMovies(query, page), 500);
-    return () => clearTimeout(timeoutId);
+    const timeoutId = setTimeout(() => {
+      searchDebounceRef.current = null;
+      fetchMovies(query, page);
+    }, 500);
+    searchDebounceRef.current = timeoutId;
+    return () => {
+      clearTimeout(timeoutId);
+      if (searchDebounceRef.current === timeoutId) {
+        searchDebounceRef.current = null;
+      }
+    };
   }, [query, page]);
 
   useEffect(() => () => {
@@ -147,10 +167,36 @@ function SearchPage() {
 
   function submitSearch(event) {
     event.preventDefault();
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+
     if (page !== 1) {
       setPage(1);
     } else {
       fetchMovies(query, 1);
+    }
+  }
+
+  function updateQuery(nextQuery) {
+    setSearchParams((previousParams) => {
+      const nextParams = new URLSearchParams(previousParams);
+      if (nextQuery.trim()) {
+        nextParams.set('q', nextQuery);
+      } else {
+        nextParams.delete('q');
+      }
+      return nextParams;
+    }, { replace: true });
+    setPage(1);
+
+    if (nextQuery.trim().length < 3) {
+      if (searchControllerRef.current) searchControllerRef.current.abort();
+      setMovies([]);
+      setTotalResults(0);
+      setStatus('idle');
+      setError(null);
     }
   }
 
@@ -173,22 +219,11 @@ function SearchPage() {
       <form className="search-panel" onSubmit={submitSearch}>
         <input
           value={query}
-          onChange={(event) => {
-            const nextQuery = event.target.value;
-            setQuery(nextQuery);
-            setPage(1);
-            if (nextQuery.trim().length < 3) {
-              if (searchControllerRef.current) searchControllerRef.current.abort();
-              setMovies([]);
-              setTotalResults(0);
-              setStatus('idle');
-              setError(null);
-            }
-          }}
+          onChange={(event) => updateQuery(event.target.value)}
           placeholder="Введите название фильма"
           aria-label="Название фильма"
         />
-        <button type="submit" disabled={query.trim().length < 3 || status === 'loading'}>
+        <button type="submit" disabled={query.trim().length < 3 || displayStatus === 'loading'}>
           Найти
         </button>
       </form>
@@ -224,10 +259,7 @@ function SearchPage() {
               <button
                 key={item}
                 type="button"
-                onClick={() => {
-                  setPage(1);
-                  setQuery(item);
-                }}
+                onClick={() => updateQuery(item)}
               >
                 {item}
               </button>
@@ -236,12 +268,12 @@ function SearchPage() {
         </section>
       )}
 
-      {status === 'idle' && <p className="empty-state">Введите название фильма.</p>}
-      {status === 'loading' && <p className="empty-state">Загрузка...</p>}
-      {status === 'error' && <p className="error">Ошибка: {error}</p>}
+      {displayStatus === 'idle' && <p className="empty-state">Введите название фильма.</p>}
+      {displayStatus === 'loading' && <p className="empty-state">Загрузка...</p>}
+      {displayStatus === 'error' && <p className="error">Ошибка: {error}</p>}
       {yearRangeInvalid && <p className="empty-state">Год «от» не может быть больше года «до».</p>}
 
-      {status === 'success' && (
+      {displayStatus === 'success' && (
         <>
           {filteredMovies.length > 0 ? (
             <div className="movie-list">
@@ -262,7 +294,7 @@ function SearchPage() {
             <button
               type="button"
               onClick={() => setPage((current) => Math.max(1, current - 1))}
-              disabled={page <= 1 || status === 'loading'}
+              disabled={page <= 1 || displayStatus === 'loading'}
             >
               Предыдущая
             </button>
@@ -270,7 +302,7 @@ function SearchPage() {
             <button
               type="button"
               onClick={() => setPage((current) => current + 1)}
-              disabled={page >= maxPage || status === 'loading'}
+              disabled={page >= maxPage || displayStatus === 'loading'}
             >
               Следующая
             </button>

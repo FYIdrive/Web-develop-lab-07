@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import MovieCard from '../Components/MovieCard';
 
-const API_KEY = 'd6b40981';
+const API_KEY = import.meta.env.VITE_OMDB_API_KEY;
 const HISTORY_KEY = 'movie-search-history';
 const HISTORY_LIMIT = 5;
 
@@ -63,6 +63,7 @@ function SearchPage() {
     setLoadingIds((previous) => new Set(previous).add(imdbID));
 
     try {
+      if (!API_KEY) throw new Error('Не задан API-ключ OMDb (VITE_OMDB_API_KEY)');
       const response = await fetch(
         `https://www.omdbapi.com/?i=${encodeURIComponent(imdbID)}&plot=short&apikey=${API_KEY}`
       );
@@ -103,6 +104,12 @@ function SearchPage() {
     setResultsQuery(trimmedQuery);
     setStatus('loading');
     setError(null);
+
+    if (!API_KEY) {
+      setStatus('error');
+      setError('Не задан API-ключ OMDb (VITE_OMDB_API_KEY). Добавьте его в файл .env.');
+      return;
+    }
 
     setHistory((previous) => [
       trimmedQuery,

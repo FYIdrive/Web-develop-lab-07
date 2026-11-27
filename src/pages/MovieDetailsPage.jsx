@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-const API_KEY = 'd6b40981';
+const API_KEY = import.meta.env.VITE_OMDB_API_KEY;
 
 function MovieDetailsPage() {
   const { id } = useParams();
@@ -18,6 +18,7 @@ function MovieDetailsPage() {
       setStatus('loading');
       setError(null);
       try {
+        if (!API_KEY) throw new Error('Не задан API-ключ OMDb (VITE_OMDB_API_KEY). Добавьте его в файл .env.');
         const response = await fetch(
           `https://www.omdbapi.com/?i=${encodeURIComponent(id)}&plot=full&apikey=${API_KEY}`,
           { signal: controller.signal }
